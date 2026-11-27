@@ -1,0 +1,241 @@
+name: Build The Universe (Android 1.6+)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Generate the complete Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p app/src/main/java/com/rayan/theuniverse
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = 'TheUniverse'
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.6.1' apply false
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+          android.useAndroidX=false
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.rayan.theuniverse'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.rayan.theuniverse'
+                  minSdk 4
+                  targetSdk 4
+                  versionCode 1
+                  versionName '1.0'
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_1_8
+                  targetCompatibility JavaVersion.VERSION_1_8
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.rayan.theuniverse">
+
+              <application
+                  android:label="The Universe"
+                  android:theme="@android:style/Theme.Light.NoTitleBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:label="The Universe">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/rayan/theuniverse/MainActivity.java <<'EOF'
+          package com.rayan.theuniverse;
+
+          import android.app.Activity;
+          import android.content.ActivityNotFoundException;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.Button;
+          import android.widget.ImageView;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+
+          public class MainActivity extends Activity {
+              private static final int PICK_IMAGE = 1;
+              private ImageView imageView;
+              private TextView status;
+
+              @Override
+              public void onCreate(Bundle state) {
+                  super.onCreate(state);
+
+                  LinearLayout layout = new LinearLayout(this);
+                  layout.setOrientation(LinearLayout.VERTICAL);
+                  layout.setPadding(12, 12, 12, 12);
+                  layout.setBackgroundColor(0xFF101827);
+
+                  TextView title = new TextView(this);
+                  title.setText("The Universe");
+                  title.setTextSize(26);
+                  title.setTextColor(0xFFFFFFFF);
+                  title.setGravity(Gravity.CENTER);
+                  layout.addView(title, new LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.FILL_PARENT,
+                      LinearLayout.LayoutParams.WRAP_CONTENT));
+
+                  status = new TextView(this);
+                  status.setText("Choose an image to begin");
+                  status.setTextSize(15);
+                  status.setTextColor(0xFFD5DFEE);
+                  status.setGravity(Gravity.CENTER);
+                  LinearLayout.LayoutParams statusParams =
+                      new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.FILL_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT);
+                  statusParams.topMargin = 10;
+                  statusParams.bottomMargin = 10;
+                  layout.addView(status, statusParams);
+
+                  imageView = new ImageView(this);
+                  imageView.setBackgroundColor(0xFF253750);
+                  imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                  layout.addView(imageView, new LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.FILL_PARENT, 0, 1.0f));
+
+                  Button choose = new Button(this);
+                  choose.setText("Choose Image");
+                  choose.setOnClickListener(new View.OnClickListener() {
+                      public void onClick(View view) {
+                          openPicker();
+                      }
+                  });
+                  LinearLayout.LayoutParams buttonParams =
+                      new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.FILL_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT);
+                  buttonParams.topMargin = 10;
+                  layout.addView(choose, buttonParams);
+
+                  setContentView(layout);
+              }
+
+              private void openPicker() {
+                  Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                  intent.setType("image/*");
+                  try {
+                      startActivityForResult(
+                          Intent.createChooser(intent, "Choose an image"),
+                          PICK_IMAGE);
+                  } catch (ActivityNotFoundException e) {
+                      status.setText("No image picker is installed.");
+                  }
+              }
+
+              @Override
+              protected void onActivityResult(
+                      int requestCode, int resultCode, Intent data) {
+                  super.onActivityResult(requestCode, resultCode, data);
+
+                  if (requestCode == PICK_IMAGE && resultCode == RESULT_OK
+                          && data != null && data.getData() != null) {
+                      Uri uri = data.getData();
+                      try {
+                          imageView.setImageURI(uri);
+                          status.setText("Image opened");
+                      } catch (Exception e) {
+                          imageView.setImageDrawable(null);
+                          status.setText("Could not open this image.");
+                      }
+                  }
+              }
+          }
+          EOF
+
+          cat > README.md <<'EOF'
+          # The Universe
+          Minimal Android image viewer. Minimum SDK: Android 1.6 (API 4).
+          Select an image through the Android system picker and display it.
+          EOF
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Compile APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Prepare artifacts
+        run: |
+          mkdir -p output
+          cp app/build/outputs/apk/debug/app-debug.apk \
+            output/The-Universe-Android-1.6-plus.apk
+          zip -qr output/The-Universe-generated-source.zip \
+            settings.gradle build.gradle gradle.properties app README.md
+
+      - name: Upload APK and generated source
+        uses: actions/upload-artifact@v4
+        with:
+          name: The-Universe-build
+          path: output/*
+          if-no-files-found: error
